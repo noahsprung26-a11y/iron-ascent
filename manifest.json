@@ -1,1 +1,15 @@
-{"name":"Iron Ascent","short_name":"Iron Ascent","start_url":"index.html","display":"standalone","background_color":"#0b0e14","theme_color":"#0b0e14","icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}
+{
+  "name": "Iron Ascent",
+  "short_name": "Iron Ascent",
+  "start_url": "index.html",
+  "display": "standalone",
+  "background_color": "#0b0e14",
+  "theme_color": "#0b0e14",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }],
+  "shortcuts": [
+    { "name": "Quest starten", "short_name": "Quest", "url": "index.html?go=quest", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] },
+    { "name": "Mahlzeit hinzufügen", "short_name": "Mahlzeit", "url": "index.html?go=food", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] },
+    { "name": "Barcode scannen", "short_name": "Scan", "url": "index.html?go=scan", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] },
+    { "name": "Progress", "short_name": "Progress", "url": "index.html?go=prog", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
+  ]
+}

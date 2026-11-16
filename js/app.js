@@ -52,7 +52,7 @@ function render() {
   S.coach = S.coach || { msgs: [] };
   const h = !S.profile ? wizard() : header() + ({ home, train, plan: planV, nutri, coach: coachV, prog: progV, hero: heroV }[S.ui.tab] || home)() + tabbar();
   $('#app').innerHTML = h;
-  flushToasts();
+  flushToasts(); liveUpdate(); wakeSync();
 }
 function flushToasts() {
   while (toastQ.length) { const m = toastQ.shift(), d = document.createElement('div'); d.className = 'toast'; d.textContent = '[SYSTEM] ' + m; $('#toasts').appendChild(d); setTimeout(() => d.remove(), 5000); }
@@ -215,7 +215,7 @@ function heroV() {
   <div class="card"><h4>Schatten-Armee <small class="mut">${Object.keys(h.unlocked).length}/${CHARS.length}</small></h4><div class="army">${CHARS.map(c => { const u = h.unlocked[c.id]; return `<div class="ch ${u ? '' : 'locked'}" data-a="chinfo" data-id="${c.id}">${figure(c, !u)}<b>${u ? c.n : '???'}</b><small>${u ? c.rar : c.need ? `Streak ${c.need}` : 'Spezial'}</small></div>`; }).join('')}</div></div>
   <div class="card"><h4>Abzeichen</h4><div class="chips">${Object.entries(BADGES).map(([k, [n, d]]) => `<span class="chip ${h.badges[k] ? 'sel' : 'off'}" title="${d}">${h.badges[k] ? '🏅' : '🔒'} ${n}</span>`).join('')}</div></div>
   <div class="card"><h4>☁ Geräte-Sync (Handy ↔ PC)</h4>${S.sync.gistId ? `<p>✔ Verbunden${S.sync.last ? ' · zuletzt ' + new Date(S.sync.last).toLocaleString('de-DE') : ''}</p><div class="nav"><button class="btn sm" data-a="syncnow">Jetzt synchronisieren</button><button class="btn sm ghost danger" data-a="syncoff">Trennen</button></div>` : `<ol class="mut"><li>Auf github.com einen Token erzeugen: <a href="https://github.com/settings/tokens/new?scopes=gist&description=Iron%20Ascent" target="_blank" rel="noopener">Token-Seite öffnen</a> (nur Haken bei „gist“, Laufzeit nach Wunsch).</li><li>Token unten einfügen und verbinden.</li><li>Auf dem zweiten Gerät dasselbe mit <b>demselben GitHub-Konto</b>.</li></ol><label class="f"><span>GitHub-Token</span><input id="stoken" type="password" placeholder="ghp_…" autocomplete="off"></label><button class="btn sm" data-a="syncon">Verbinden</button>`}${S.ui.syncMsg ? `<p class="chg">${esc(S.ui.syncMsg)}</p>` : ''}<small class="mut">Daten liegen in einem privaten Gist deines Kontos. Token und API-Key bleiben nur auf dem jeweiligen Gerät.</small></div>
-  <div class="card"><h4>KI-Scan & Daten</h4><label class="f"><span>Anthropic-API-Key (nur lokal gespeichert, für Foto-Scan)</span><input id="apikey" type="password" value="${esc(S.set.key)}" placeholder="sk-ant-…"></label><div class="nav"><button class="btn sm" data-a="savekey">Key speichern</button><button class="btn sm ghost" data-a="export">Export</button><label class="btn sm ghost">Import<input type="file" id="imp" accept=".json" hidden></label></div><button class="btn sm ghost danger" data-a="reset">Zurücksetzen …</button></div></main>`;
+  ${notifCard()}<div class="card"><h4>KI-Scan & Daten</h4><label class="f"><span>Anthropic-API-Key (nur lokal gespeichert, für Foto-Scan)</span><input id="apikey" type="password" value="${esc(S.set.key)}" placeholder="sk-ant-…"></label><div class="nav"><button class="btn sm" data-a="savekey">Key speichern</button><button class="btn sm ghost" data-a="export">Export</button><label class="btn sm ghost">Import<input type="file" id="imp" accept=".json" hidden></label></div><button class="btn sm ghost danger" data-a="reset">Zurücksetzen …</button></div></main>`;
 }
 
 // ---------- Modal ----------
@@ -367,8 +367,7 @@ const ACT = {
   open: el => { S.ui.tab = 'train'; S.ui.sess = { w: +el.dataset.w, s: +el.dataset.s }; initLog(+el.dataset.w, +el.dataset.s); render(); scrollTo(0, 0); },
   close: () => { S.ui.sess = null; save(); render(); },
   ck: el => {
-    const { w, s } = S.ui.sess, x = S.logs[w][s].items[+el.dataset.i].sets[+el.dataset.k]; x.done = !x.done; save();
-    if (x.done) { const it = S.plan.weeks[w - 1].sessions[s].items[+el.dataset.i]; restEnd = Date.now() + (it.role === 'main' ? (it.type === 'L' ? 120 : 180) : 90) * 1000; }
+    ckSet(+el.dataset.i, +el.dataset.k);
     const y = scrollY; render(); scrollTo(0, y);
   },
   addset: el => { const { w, s } = S.ui.sess, sets = S.logs[w][s].items[+el.dataset.i].sets, l = sets[sets.length - 1]; sets.push({ ...l, done: false }); save(); const y = scrollY; render(); scrollTo(0, y); },
@@ -441,4 +440,5 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('input', e => { if (e.target.id === 'fq') fsearch(e.target.value); });
 render();
+handleGo(); checkReminders();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
