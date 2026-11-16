@@ -86,7 +86,7 @@ function toggleVoice() {
 const ST_TYPES = { sick: ['🤒', 'Krank'], injured: ['🩹', 'Verletzt'], pause: ['⏸', 'Pause'] };
 const dOff = st => Math.max(1, Math.round((new Date(todayK() + 'T12:00:00') - new Date(st.since + 'T12:00:00')) / 864e5));
 const dmy = k => k.slice(8, 10) + '.' + k.slice(5, 7) + '.';
-const stepTxt = s => `Lasten ${Math.round(s[0] * 100)} % · RPE höchstens ${String(s[1]).replace('.', ',')}${s[2] ? " · " + (s[2] > 0 ? "+" : "−") + Math.abs(s[2]) + " Satz je Hauptübung" : ""}`;
+const stepTxt = s => `Lasten ${Math.round(s[0] * 100)} % · RPE höchstens ${String(s[1]).replace('.', ',')}${s[2] ? " · " + (s[2] > 0 ? "ein Satz mehr" : "ein Satz weniger") + " je Übung" : ""}`;
 function statusCard() {
   const st = S.status, w = curWeek(), m = S.mods[w] || {};
   if (st) {

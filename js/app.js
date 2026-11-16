@@ -140,10 +140,12 @@ function train() {
 }
 function sessionV() {
   const { w, s } = S.ui.sess, ses = S.plan.weeks[w - 1].sessions[s], L = initLog(w, s), ro = L.done;
+  const m = S.mods[w] || {};
   return `<main><button class="btn sm ghost" data-a="close">‹ Zurück</button><h2>${sdl(w, s)} · ${ses.name}: ${ses.focus}</h2>
+  ${m.reentry && !ro ? `<div class="sys"><div class="sys-t">WIEDEREINSTIEG</div><p>${stepTxt([m.load || 1, m.rpeCap || 10, m.all || 0])}. Sätze, Lasten und RPE unten sind bereits angepasst.</p></div>` : ''}
   ${ses.items.map((it, ii) => {
     const ps = itemSets(it, w), li = L.items[ii], e = EX[it.ex];
-    const desc = it.role === 'main' ? `${it.top ? 'Top-Set + Back-off' : 'Gerade Sätze'} · Ziel ${it.reps} Wdh @ RPE ${it.rpe}` : `${it.sets} × ${it.rep ? it.rep[0] + '–' + it.rep[1] : it.reps} Wdh @ RPE ${it.rpe}`;
+    const desc = it.role === 'main' ? `${ps.length} ${ps.length === 1 ? 'Satz' : 'Sätze'} · ${it.top && ps.length > 1 ? 'Top-Set + Back-off' : 'gleiche Last'} · Ziel ${it.reps} Wdh @ RPE ${ps[0].rpe}` : `${ps.length} × ${it.rep ? it.rep[0] + '–' + it.rep[1] : it.reps} Wdh @ RPE ${ps[0].rpe}`;
     return `<div class="card ex ${it.role}"><h4>${e.n} <small class="mut">${desc}</small></h4>
     <div class="setrow head"><span>#</span><span>Plan</span><span>kg</span><span>Wdh</span><span>RPE</span><span></span></div>
     ${li.sets.map((x, k) => { const p = ps[k]; const pl = p ? `${p.reps}×${plannedLoad(it, p, w) || '?'}@${p.rpe}` : 'Extra'; return `<div class="setrow ${x.done ? 'ok' : ''}"><span>${k + 1}</span><span class="pl">${pl}</span>
@@ -213,7 +215,7 @@ function heroV() {
   <div class="card"><h4>Schatten-Armee <small class="mut">${Object.keys(h.unlocked).length}/${CHARS.length}</small></h4><div class="army">${CHARS.map(c => { const u = h.unlocked[c.id]; return `<div class="ch ${u ? '' : 'locked'}" data-a="chinfo" data-id="${c.id}">${figure(c, !u)}<b>${u ? c.n : '???'}</b><small>${u ? c.rar : c.need ? `Streak ${c.need}` : 'Spezial'}</small></div>`; }).join('')}</div></div>
   <div class="card"><h4>Abzeichen</h4><div class="chips">${Object.entries(BADGES).map(([k, [n, d]]) => `<span class="chip ${h.badges[k] ? 'sel' : 'off'}" title="${d}">${h.badges[k] ? '🏅' : '🔒'} ${n}</span>`).join('')}</div></div>
   <div class="card"><h4>☁ Geräte-Sync (Handy ↔ PC)</h4>${S.sync.gistId ? `<p>✔ Verbunden${S.sync.last ? ' · zuletzt ' + new Date(S.sync.last).toLocaleString('de-DE') : ''}</p><div class="nav"><button class="btn sm" data-a="syncnow">Jetzt synchronisieren</button><button class="btn sm ghost danger" data-a="syncoff">Trennen</button></div>` : `<ol class="mut"><li>Auf github.com einen Token erzeugen: <a href="https://github.com/settings/tokens/new?scopes=gist&description=Iron%20Ascent" target="_blank" rel="noopener">Token-Seite öffnen</a> (nur Haken bei „gist“, Laufzeit nach Wunsch).</li><li>Token unten einfügen und verbinden.</li><li>Auf dem zweiten Gerät dasselbe mit <b>demselben GitHub-Konto</b>.</li></ol><label class="f"><span>GitHub-Token</span><input id="stoken" type="password" placeholder="ghp_…" autocomplete="off"></label><button class="btn sm" data-a="syncon">Verbinden</button>`}${S.ui.syncMsg ? `<p class="chg">${esc(S.ui.syncMsg)}</p>` : ''}<small class="mut">Daten liegen in einem privaten Gist deines Kontos. Token und API-Key bleiben nur auf dem jeweiligen Gerät.</small></div>
-  <div class="card"><h4>KI-Scan & Daten</h4><label class="f"><span>Anthropic-API-Key (nur lokal gespeichert, für Foto-Scan)</span><input id="apikey" type="password" value="${esc(S.set.key)}" placeholder="sk-ant-…"></label><div class="nav"><button class="btn sm" data-a="savekey">Key speichern</button><button class="btn sm ghost" data-a="export">Export</button><label class="btn sm ghost">Import<input type="file" id="imp" accept=".json" hidden></label></div><button class="btn sm ghost danger" data-a="reset">Alles zurücksetzen</button></div></main>`;
+  <div class="card"><h4>KI-Scan & Daten</h4><label class="f"><span>Anthropic-API-Key (nur lokal gespeichert, für Foto-Scan)</span><input id="apikey" type="password" value="${esc(S.set.key)}" placeholder="sk-ant-…"></label><div class="nav"><button class="btn sm" data-a="savekey">Key speichern</button><button class="btn sm ghost" data-a="export">Export</button><label class="btn sm ghost">Import<input type="file" id="imp" accept=".json" hidden></label></div><button class="btn sm ghost danger" data-a="reset">Zurücksetzen …</button></div></main>`;
 }
 
 // ---------- Modal ----------
@@ -386,7 +388,7 @@ const ACT = {
   cclear: () => { if (confirm('Chat leeren?')) { S.coach.msgs = []; save(); render(); } },
   capply: el => { const m = S.coach.msgs[+el.dataset.i]; if (!m || !m.act || m.done) return; m.act.forEach(applyAct); m.done = true; save(); render(); },
   qtog: el => { const k = todayK(), q = S.hero.quests[k] = S.hero.quests[k] || {}; q[el.dataset.id] = !q[el.dataset.id]; if (q[el.dataset.id]) addXP(30); checkUnlocks(); save(); render(); },
-  newplan: () => { if (!confirm('Neuen Plan erstellen? Aktueller Plan und Logs gehen verloren (Hunter-Fortschritt bleibt).')) return; S.profile = null; S.plan = null; S.ui = { tab: 'home' }; D = null; save(); render(); },
+  newplan: () => { modal(""); if (!confirm('Neuen Plan erstellen? Aktueller Plan und Logs gehen verloren (Hunter-Fortschritt bleibt).')) return; S.profile = null; S.plan = null; S.ui = { tab: 'home' }; D = null; save(); render(); },
   nutsave: () => { S.nut = { ...N, adj: 0 }; S.ui.nutDraft = null; N = null; save(); render(); },
   nutreset: () => { S.nut = null; S.ui.nsub = 'track'; save(); render(); },
   nsub: el => { S.ui.nsub = el.dataset.v; render(); },
@@ -407,7 +409,14 @@ const ACT = {
   chinfo: el => { const c = CHARS.find(x => x.id === el.dataset.id), u = S.hero.unlocked[c.id]; modal(`<div class="center">${figure(c, !u)}<h3>${u ? c.n : '???'}</h3><p class="mut">${c.rar}</p><p>${u ? '„' + c.q + '“' : c.need ? `Erreiche einen Streak von ${c.need} Tagen.` : 'Spezial-Abzeichen erforderlich: ' + BADGES[c.badge][1]}</p><button class="btn" data-a="mclose">OK</button></div>`); },
   savekey: () => { S.set.key = $('#apikey').value.trim(); save(); alert('Gespeichert (nur auf diesem Gerät).'); },
   export: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); a.download = 'iron-ascent-backup.json'; a.click(); },
-  reset: () => { if (confirm('WIRKLICH alles löschen?')) { localStorage.removeItem(KEY); location.reload(); } },
+  reset: () => modal(`<div class="rowc"><h3>Zurücksetzen</h3><button class="x" data-a="mclose">✕</button></div>
+    <div class="card slim"><b>Nur Trainingsplan neu</b><p class="mut">Fragebogen wiederholen und neuen Plan erstellen. Trainings-Logs gehen verloren; Level, Streak, Ernährung und Einstellungen bleiben.</p><button class="btn sm ghost" data-a="newplan">Plan neu erstellen</button></div>
+    <div class="card slim"><b>Account komplett zurücksetzen</b><p class="mut">Löscht Profil, Plan, Logs, Ernährung, Level, Streak, Schatten und Coach-Chat${S.sync.gistId ? ' – auch in der Cloud und damit auf deinen anderen Geräten' : ''}. API-Key und Geräte-Sync bleiben eingerichtet. Das lässt sich nicht rückgängig machen; mit „Export“ kannst du vorher ein Backup speichern.</p><label class="f"><span>Zur Bestätigung LÖSCHEN eintippen</span><input id="rstc" autocomplete="off"></label><button class="btn sm ghost danger" data-a="resetok">Account zurücksetzen</button></div>`),
+  resetok: () => {
+    if ($('#rstc').value.trim().toUpperCase() !== 'LÖSCHEN') return alert('Bitte LÖSCHEN eintippen, um zu bestätigen.');
+    // Geräte-Einstellungen behalten; der leere Stand wird als neueste Änderung in die Cloud geschrieben
+    const keep = { set: S.set, sync: S.sync }; S = Object.assign(fresh(), keep); D = null; N = null; modal(''); save(); render(); scrollTo(0, 0);
+  },
 };
 Object.assign(ACT, XACT);
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el && ACT[el.dataset.a]) ACT[el.dataset.a](el, e); });

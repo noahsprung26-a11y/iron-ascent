@@ -130,7 +130,7 @@ function rebuildFuture(fromWeek) {
 function itemSets(it, wn) {
   const m = S.mods[wn] || {}; let n = it.sets;
   if (it.role === 'main') { const a = m[it.lift] || 0, b = m.all || 0; n += a < 0 && b < 0 ? Math.min(a, b) : a + b; } else if ((m.all || 0) < 0) n -= 1;
-  n = Math.max(it.role === 'main' ? 2 : 1, n); let rpe = it.rpe;
+  n = Math.max(it.role === 'main' && !m.reentry ? 2 : 1, n); let rpe = it.rpe;
   if (m.deload) { n = Math.max(2, Math.ceil(n / 2)); rpe = Math.min(rpe, 6.5); }
   if (m.rpeCap) rpe = Math.min(rpe, m.rpeCap);
   return Array.from({ length: n }, (_, k) => ({ reps: it.reps, rpe: it.top && k > 0 ? Math.max(6, rpe - 1) : rpe, top: it.top && k === 0 }));
@@ -208,8 +208,11 @@ function endStatus(opt) {
     reentryPlan(days, st.type === 'sick' && st.sev >= 2).forEach(([load, cap, sets], i) => {
       const wn = w + i; if (wn > S.plan.weeks.length) return;
       const m = S.mods[wn] = S.mods[wn] || {}; m.load = load; m.rpeCap = cap; if (sets) m.all = Math.min(m.all || 0, sets); m.reentry = true;
-      // angelegte, aber unberührte Logs verwerfen, damit die neuen Lasten gelten
-      Object.entries(S.logs[wn] || {}).forEach(([s, L]) => { if (!L.done && !L.skipped && !L.items.some(li => li.sets.some(x => x.done))) delete S.logs[wn][s]; });
+      // offene Einheiten sofort auf den Wiedereinstieg umstellen: erledigte Sätze bleiben, der Rest wird neu geplant
+      Object.entries(S.logs[wn] || {}).forEach(([s, L]) => {
+        if (L.done || L.skipped) return; const ses = S.plan.weeks[wn - 1].sessions[s];
+        L.items.forEach((li, ii) => { const it = ses.items[ii], dn = li.sets.filter(x => x.done); li.sets = dn.concat(itemSets(it, wn).slice(dn.length).map(x => ({ w: plannedLoad(it, x, wn) || 0, r: x.reps, rpe: x.rpe, done: false }))); });
+      });
       res.steps.push({ wn, load, cap, sets });
     });
   }
