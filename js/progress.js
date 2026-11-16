@@ -52,9 +52,9 @@ function lineChart(l, pts, start, end) {
   const x = n => pl + (end > start ? (n - start) / (end - start) : .5) * (W - pl - pr), y = v => pt + (1 - (v - lo) / (hi - lo)) * (H - pt - pb);
   const d = pts.map((p, i) => (i ? 'L' : 'M') + r1(x(p.n)) + ' ' + r1(y(p.e))).join(' ');
   const area = pts.length > 1 ? `<path d="${d} L${r1(x(pts[pts.length - 1].n))} ${H - pb} L${r1(x(pts[0].n))} ${H - pb} Z" fill="url(#g${l})"/>` : '';
-  const grid = [0, 1, 2].map(k => { const v = lo + (hi - lo) * k / 2; return `<line x1="${pl}" x2="${W - pr}" y1="${r1(y(v))}" y2="${r1(y(v))}" stroke="#1e3a8a" stroke-opacity=".5" stroke-dasharray="3 4"/><text x="${pl - 5}" y="${r1(y(v)) + 3}" text-anchor="end" fill="#8aa0c8" font-size="9">${Math.round(v)}</text>`; }).join('');
-  const dots = pts.map(p => `<circle cx="${r1(x(p.n))}" cy="${r1(y(p.e))}" r="${p.pr ? 5 : 3}" fill="${p.pr ? '#fbbf24' : col}" stroke="#050816" stroke-width="1.5"><title>${dnL(p.n)} · ${r1(p.e)} kg${p.pr ? ' · PR' : ''}</title></circle>`).join('');
-  return `<svg class="pchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Verlauf ${PL[l][0]}"><defs><linearGradient id="g${l}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".35"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>${grid}${area}<path d="${d}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" style="filter:drop-shadow(0 0 4px ${col})"/>${dots}<text x="${pl}" y="${H - 6}" fill="#8aa0c8" font-size="9">${dnL(start)}</text><text x="${W - pr}" y="${H - 6}" text-anchor="end" fill="#8aa0c8" font-size="9">${dnL(end)}</text></svg>`;
+  const grid = [0, 1, 2].map(k => { const v = lo + (hi - lo) * k / 2; return `<line x1="${pl}" x2="${W - pr}" y1="${r1(y(v))}" y2="${r1(y(v))}" stroke="#2a3244" stroke-opacity=".5" stroke-dasharray="3 4"/><text x="${pl - 5}" y="${r1(y(v)) + 3}" text-anchor="end" fill="#8c96a8" font-size="9">${Math.round(v)}</text>`; }).join('');
+  const dots = pts.map(p => `<circle cx="${r1(x(p.n))}" cy="${r1(y(p.e))}" r="${p.pr ? 5 : 3}" fill="${p.pr ? '#fbbf24' : col}" stroke="#11151d" stroke-width="1.5"><title>${dnL(p.n)} · ${r1(p.e)} kg${p.pr ? ' · PR' : ''}</title></circle>`).join('');
+  return `<svg class="pchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Verlauf ${PL[l][0]}"><defs><linearGradient id="g${l}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".35"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>${grid}${area}<path d="${d}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" style="filter:drop-shadow(0 0 4px ${col})"/>${dots}<text x="${pl}" y="${H - 6}" fill="#8c96a8" font-size="9">${dnL(start)}</text><text x="${W - pr}" y="${H - 6}" text-anchor="end" fill="#8c96a8" font-size="9">${dnL(end)}</text></svg>`;
 }
 
 function volChart(data, bks) {
@@ -65,15 +65,15 @@ function volChart(data, bks) {
     let yy = H - pb; const x0 = pl + i * bw + gap / 2, w = bw - gap;
     const segs = tot[i].map((v, k) => { const h = v / mx * (H - pt - pb); yy -= h; return h > .4 ? `<rect x="${r1(x0)}" y="${r1(yy)}" width="${r1(w)}" height="${r1(h)}" rx="2" fill="${PL['SBD'[k]][1]}" fill-opacity=".85"><title>${b.l} · ${PL['SBD'[k]][0]} ${tons(v)}</title></rect>` : ''; }).join('');
     const lab = typeof showL === 'function' ? showL(i) : showL;
-    return segs + (lab ? `<text x="${r1(x0 + w / 2)}" y="${H - 6}" text-anchor="middle" fill="#8aa0c8" font-size="9">${b.l}</text>` : '');
+    return segs + (lab ? `<text x="${r1(x0 + w / 2)}" y="${H - 6}" text-anchor="middle" fill="#8c96a8" font-size="9">${b.l}</text>` : '');
   }).join('');
-  return `<svg class="pchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Trainingsvolumen"><line x1="${pl}" x2="${W - pr}" y1="${H - pb}" y2="${H - pb}" stroke="#1e3a8a"/>${bars}</svg>`;
+  return `<svg class="pchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Trainingsvolumen"><line x1="${pl}" x2="${W - pr}" y1="${H - pb}" y2="${H - pb}" stroke="#2a3244"/>${bars}</svg>`;
 }
 
 function progV() {
   const data = progData(), per = S.ui.pp || 'm', def = PP.find(p => p[0] === per) || PP[1], t = dn(todayK());
   const all = [].concat(...'SBD'.split('').map(l => data[l])), seg = `<div class="seg">${PP.map(p => `<button class="${p[0] === def[0] ? 'on' : ''}" data-a="pper" data-v="${p[0]}">${p[1]}</button>`).join('')}</div>`;
-  if (!all.length) return `<main><h2>📈 Progress</h2>${seg}<div class="card center"><p class="mut">Sobald du die erste Einheit abgeschlossen hast, erscheinen hier deine Fortschritte bei Kniebeuge, Bankdrücken und Kreuzheben.</p></div></main>`;
+  if (!all.length) return `<main><h2>Progress</h2>${seg}<div class="card center"><p class="mut">Sobald du die erste Einheit abgeschlossen hast, erscheinen hier deine Fortschritte bei Kniebeuge, Bankdrücken und Kreuzheben.</p></div></main>`;
   const first = Math.min(...all.map(p => p.n)), start = def[2] ? t - def[2] + 1 : Math.min(first, t), bks = progBuckets(def[0], start, t);
   const info = {}; let sum = 0, sumBase = 0, haveAll = true, ses = new Set(), volT = 0, prT = 0;
   for (const l of 'SBD') {
@@ -92,5 +92,5 @@ function progV() {
     return `<div class="card"><div class="rowc"><h4 style="color:${PL[l][1]}">${PL[l][0]}</h4>${i.cur != null ? dChip(i.cur, i.base) : ''}</div><div class="rowc"><div><span class="pnum">${i.cur != null ? r1(i.cur).toLocaleString('de-DE') : '–'}</span> <small class="mut">kg e1RM zuletzt</small></div><small class="mut">${i.best != null ? 'Bestwert ' + r1(i.best).toLocaleString('de-DE') + ' kg' : ''}</small></div>${lineChart(l, i.inW, start, t)}<div class="chips pst"><span class="chip off">${i.n} Einheiten</span><span class="chip off">Volumen ${tons(i.vol)}</span>${i.prs ? `<span class="chip sel">🏆 ${i.prs} PR${i.prs > 1 ? 's' : ''}</span>` : ''}</div></div>`;
   }).join('');
   const vol = `<div class="card"><div class="rowc"><h4>Trainingsvolumen</h4><small class="mut">${def[0] === 'w' ? 'pro Tag' : def[0] === 'm' ? 'je 5 Tage' : 'pro ' + (bks.length && bks[0].l.length === 4 ? 'Jahr' : 'Monat')}</small></div>${volChart(data, bks)}<div class="legend">${'SBD'.split('').map(l => `<span><i style="background:${PL[l][1]}"></i>${PL[l][0]}</span>`).join('')}</div></div>`;
-  return `<main><h2>📈 Progress</h2>${seg}${head}${cards}${vol}<small class="mut">e1RM = aus deinen Sätzen geschätztes Einwiederholungsmaximum (Gewicht, Wiederholungen, RPE; Varianten auf die Wettkampfübung umgerechnet). Gelbe Punkte = neuer Bestwert.</small></main>`;
+  return `<main><h2>Progress</h2>${seg}${head}${cards}${vol}<small class="mut">e1RM = aus deinen Sätzen geschätztes Einwiederholungsmaximum (Gewicht, Wiederholungen, RPE; Varianten auf die Wettkampfübung umgerechnet). Gelbe Punkte = neuer Bestwert.</small></main>`;
 }

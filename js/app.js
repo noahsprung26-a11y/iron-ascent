@@ -57,9 +57,15 @@ function render() {
 function flushToasts() {
   while (toastQ.length) { const m = toastQ.shift(), d = document.createElement('div'); d.className = 'toast'; d.textContent = '[SYSTEM] ' + m; $('#toasts').appendChild(d); setTimeout(() => d.remove(), 5000); }
 }
+const ICON = {
+  home: 'M13 2 4 14h7l-1 8 9-12h-7l1-8z', train: 'M6 7v10M3 9.5v5M18 7v10M21 9.5v5M6 12h12', plan: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  nutri: 'M7 3v7a2 2 0 0 0 2 2v9M5 3v5M9 3v5M17 3c-2.2 2-2.2 6.5 0 9v9', coach: 'M4 5h16v11H10l-6 4.5z', prog: 'M4 20h16M7 16v-6M12 16V5M17 16v-3',
+  hero: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6 8-6s8 2 8 6',
+};
+const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
 function tabbar() {
-  const t = [['home', '⚔', 'Quest'], ['train', '🏋', 'Training'], ['plan', '📅', 'Plan'], ['nutri', '🍽', 'Essen'], ['coach', '🤖', 'Coach'], ['prog', '📈', 'Progress'], ['hero', '👤', 'Hunter']];
-  return `<nav class="tabs">${t.map(([k, i, l]) => `<button data-a="tab" data-v="${k}" class="${S.ui.tab === k ? 'on' : ''}"><i>${i}</i>${l}</button>`).join('')}</nav>`;
+  const t = [['home', 'Quest'], ['train', 'Training'], ['plan', 'Plan'], ['nutri', 'Essen'], ['coach', 'Coach'], ['prog', 'Progress'], ['hero', 'Hunter']];
+  return `<nav class="tabs">${t.map(([k, l]) => `<button data-a="tab" data-v="${k}" class="${S.ui.tab === k ? 'on' : ''}">${icon(k)}<span>${l}</span></button>`).join('')}</nav>`;
 }
 function header() {
   const h = S.hero, l = lvlOf(h.xp), rk = rankOf(l), pc = (h.xp - xpFor(l)) / (xpFor(l + 1) - xpFor(l)) * 100;
@@ -115,7 +121,7 @@ function home() {
   let next = '<div class="card">Plan abgeschlossen! Unter „Plan“ kannst du einen neuen Zyklus starten.</div>';
   if (si != null) { const s = wk.sessions[si]; next = `<div class="card glow"><small class="mut">Nächste Quest · Woche ${w}</small><h3>${sdl(w, si)} · ${s.name}: ${s.focus}</h3><p class="mut">${s.items.length} Übungen · ca. ${s.est} Min.</p><button class="btn" data-a="open" data-w="${w}" data-s="${si}">Quest starten</button></div>`; }
   const t = S.nut && targets(), f = dayTot(k);
-  return `<main>${isRestDay(k) ? '<div class="sys"><div class="sys-t">[SYSTEM]</div>Heute ist Ruhetag. Erholung ist Teil des Trainings.</div>' : ''}${next}${bossBar(w)}
+  return `<main>${isRestDay(k) ? '<div class="sys"><div class="sys-t">[SYSTEM]</div>Heute ist Ruhetag. Erholung ist Teil des Trainings.</div>' : ''}${S.status ? statusCard() : ''}${next}${S.status ? '' : statusCard()}${bossBar(w)}
   <div class="card"><h3>Tägliche Quests <small>${done}/${qs.length} · ${done >= 3 ? '✔ Streak-Tag gesichert' : 'min. 3 für Streak'}</small></h3>${qs.map(q => `<div class="q ${q.done ? 'ok' : ''}" ${q.manual ? `data-a="qtog" data-id="${q.id}"` : ''}><span>${q.done ? '✔' : '○'}</span>${q.label}${q.manual ? ' <small>(tippen)</small>' : ''}</div>`).join('')}<small class="mut">Streak: ${curStreak()} Tage · Bester: ${Math.max(S.hero.best, curStreak())} · Freeze-Tokens: ${S.hero.freeze}</small></div>
   ${t ? `<div class="card"><h3>Heute gegessen</h3>${macroBars(f, t)}<button class="btn ghost" data-a="tab" data-v="nutri">Zum Tracker</button></div>` : ''}
   ${r ? `<div class="card"><h3>Letzte Wochenanalyse (Woche ${r.week})</h3>${r.lines.map(l => `<p>${l}</p>`).join('')}${r.changes.map(l => `<p class="chg">➜ ${l}</p>`).join('')}</div>` : ''}</main>`;
@@ -140,7 +146,7 @@ function sessionV() {
     const desc = it.role === 'main' ? `${it.top ? 'Top-Set + Back-off' : 'Gerade Sätze'} · Ziel ${it.reps} Wdh @ RPE ${it.rpe}` : `${it.sets} × ${it.rep ? it.rep[0] + '–' + it.rep[1] : it.reps} Wdh @ RPE ${it.rpe}`;
     return `<div class="card ex ${it.role}"><h4>${e.n} <small class="mut">${desc}</small></h4>
     <div class="setrow head"><span>#</span><span>Plan</span><span>kg</span><span>Wdh</span><span>RPE</span><span></span></div>
-    ${li.sets.map((x, k) => { const p = ps[k]; const pl = p ? `${p.reps}×${plannedLoad(it, p) || '?'}@${p.rpe}` : 'Extra'; return `<div class="setrow ${x.done ? 'ok' : ''}"><span>${k + 1}</span><span class="pl">${pl}</span>
+    ${li.sets.map((x, k) => { const p = ps[k]; const pl = p ? `${p.reps}×${plannedLoad(it, p, w) || '?'}@${p.rpe}` : 'Extra'; return `<div class="setrow ${x.done ? 'ok' : ''}"><span>${k + 1}</span><span class="pl">${pl}</span>
       <input type="number" step="0.5" data-l="${ii},${k},w" value="${x.w || ''}" ${ro ? 'disabled' : ''} inputmode="decimal"><input type="number" data-l="${ii},${k},r" value="${x.r}" ${ro ? 'disabled' : ''} inputmode="numeric"><input type="number" step="0.5" data-l="${ii},${k},rpe" value="${x.rpe}" ${ro ? 'disabled' : ''} inputmode="decimal">
       <button class="ck" data-a="ck" data-i="${ii}" data-k="${k}" ${ro ? 'disabled' : ''}>${x.done ? '✔' : '○'}</button></div>`; }).join('')}
     ${ro ? '' : `<button class="btn sm ghost" data-a="addset" data-i="${ii}">+ Satz</button>`}</div>`;
@@ -154,7 +160,7 @@ function planV() {
   return `<main><h2>Dein Plan</h2>${p.notes.map(n => `<div class="sys warn">⚠ ${n}</div>`).join('')}
   <div class="card"><h4>Geschätzte Maxima (e1RM)</h4><div class="grid3">${['S', 'B', 'D'].map(l => `<div class="stat"><b>${r1(S.e1[l])}</b><small>${LIFTS[l]}</small></div>`).join('')}</div><small class="mut">Σ ${r1(S.e1.S + S.e1.B + S.e1.D)} kg · wird nach jeder Woche anhand deiner Ist-Leistung neu kalibriert.</small></div>
   <div class="card"><h4>Wochenanalysen</h4>${S.reports.length ? S.reports.map(r => `<details><summary>Woche ${r.week} · Umsetzung ${r.compliance}%</summary>${r.lines.map(l => `<p>${l}</p>`).join('')}${r.changes.map(l => `<p class="chg">➜ ${l}</p>`).join('')}</details>`).join('') : '<p class="mut">Nach der ersten vollständig eingetragenen Woche erscheint hier die Auswertung samt Anpassungen.</p>'}</div>
-  ${p.weeks.map(wk => `<details ${wk.n === w0 ? 'open' : ''}><summary class="wsum"><b>W${wk.n}</b> ${wk.label} ${wk.n < w0 ? '✔' : ''}${(S.mods[wk.n] || {}).deload ? ' · Auto-Deload' : ''}</summary>${wk.sessions.map((s, si) => `<div class="card slim"><b>${sdl(wk.n, si)}</b> · ${s.name}: ${s.focus} <small class="mut">~${s.est} Min.</small>${s.items.map(it => { const ps = itemSets(it, wk.n), p0 = ps[0], ld = plannedLoad(it, p0); return `<div class="pi"><span>${EX[it.ex].n}</span><span>${ps.length}×${it.role === 'main' ? it.reps : it.rep ? it.rep.join('–') : it.reps} @${it.rpe}${ld ? ' · ' + ld + ' kg' : ''}</span></div>`; }).join('')}</div>`).join('')}</details>`).join('')}
+  ${p.weeks.map(wk => `<details ${wk.n === w0 ? 'open' : ''}><summary class="wsum"><b>W${wk.n}</b> ${wk.label} ${wk.n < w0 ? '✔' : ''}${(S.mods[wk.n] || {}).deload ? ' · Auto-Deload' : ''}${(S.mods[wk.n] || {}).reentry ? ' · Wiedereinstieg' : ''}</summary>${wk.sessions.map((s, si) => `<div class="card slim"><b>${sdl(wk.n, si)}</b> · ${s.name}: ${s.focus} <small class="mut">~${s.est} Min.</small>${s.items.map(it => { const ps = itemSets(it, wk.n), p0 = ps[0], ld = plannedLoad(it, p0, wk.n); return `<div class="pi"><span>${EX[it.ex].n}</span><span>${ps.length}×${it.role === 'main' ? it.reps : it.rep ? it.rep.join('–') : it.reps} @${it.rpe}${ld ? ' · ' + ld + ' kg' : ''}</span></div>`; }).join('')}</div>`).join('')}</details>`).join('')}
   <div class="card"><button class="btn ghost" data-a="newplan">Plan neu erstellen (Fragebogen)</button></div></main>`;
 }
 
@@ -211,32 +217,34 @@ function heroV() {
 }
 
 // ---------- Modal ----------
-function modal(html) { $('#modal').innerHTML = html ? `<div class="ov"><div class="mod">${html}</div></div>` : ''; }
+function modal(html) { stopScan(); stopVoice(); $('#modal').innerHTML = html ? `<div class="ov"><div class="mod">${html}</div></div>` : ''; }
 function foodRow(f, i) { return `<div class="fe pick" data-a="pickfood" data-i="${i}"><span>${esc(f.n)}</span><small>${f.k} kcal/100g</small></div>`; }
 let FLIST = [];
 function foodModal(slot) {
   S.ui.fslot = slot;
-  modal(`<div class="rowc"><h3>Hinzufügen</h3><button class="x" data-a="mclose">✕</button></div><div class="seg"><button class="on" data-a="mtab" data-v="s">Suche</button><button data-a="mtab" data-v="ai">📷 KI-Scan</button><button data-a="mtab" data-v="bc">Barcode</button><button data-a="mtab" data-v="man">Manuell</button></div><div id="mbody"></div>`);
+  modal(`<div class="rowc"><h3>Hinzufügen</h3><button class="x" data-a="mclose">✕</button></div><div class="seg wrap"><button class="on" data-a="mtab" data-v="s">Suche</button><button data-a="mtab" data-v="bc">Barcode</button><button data-a="mtab" data-v="ai">Foto</button><button data-a="mtab" data-v="vo">Sprache</button><button data-a="mtab" data-v="man">Manuell</button></div><div id="mbody"></div>`);
   mtab('s');
 }
 function mtab(v) {
+  stopScan(); stopVoice();
   document.querySelectorAll('.mod .seg button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  const b = $('#mbody');
-  if (v === 's') { b.innerHTML = `<input id="fq" placeholder="Lebensmittel suchen…" autofocus><div id="fl"></div>`; fsearch(''); }
-  if (v === 'ai') b.innerHTML = `<p class="mut">Foto deiner Mahlzeit aufnehmen – die KI schätzt Zutaten, Mengen und Makros. Abweichung ±20 % möglich, du kannst alles korrigieren.${S.set.key ? '' : '<br><b>Zuerst API-Key unter Hunter eintragen.</b>'}</p><label class="btn">📷 Foto wählen / aufnehmen<input type="file" id="aiimg" accept="image/*" capture="environment" hidden></label><div id="aires"></div>`;
-  if (v === 'bc') b.innerHTML = `<p class="mut">Barcode-Nummer eingeben (Open Food Facts).</p><input id="bcn" inputmode="numeric" placeholder="z. B. 4008400402222"><button class="btn" data-a="bclookup">Suchen</button><div id="bcres"></div>`;
+  const b = $('#mbody'), key = S.set.key ? '' : '<br><b>Zuerst API-Key unter Hunter eintragen.</b>';
+  if (v === 's') { b.innerHTML = `<input id="fq" placeholder="Lebensmittel suchen…" autofocus><div id="fl"></div><button class="btn sm ghost" data-a="offsearch">🌐 Online-Datenbank durchsuchen</button>`; fsearch(''); }
+  if (v === 'ai') b.innerHTML = `<p class="mut">Foto deiner Mahlzeit aufnehmen – die KI schätzt Zutaten, Mengen und Makros. Abweichung ±20 % möglich, du kannst alles korrigieren.${key}</p><label class="btn">📷 Foto wählen / aufnehmen<input type="file" id="aiimg" accept="image/*" capture="environment" hidden></label><div id="aires"></div>`;
+  if (v === 'vo') b.innerHTML = `<p class="mut">Sag oder tippe, was du gegessen hast, z. B. „zwei Brötchen mit Käse, ein Apfel und ein großer Cappuccino“. Die KI macht daraus Einträge mit Mengen und Makros.${key}</p><textarea id="vtxt" rows="3" placeholder="Was hast du gegessen?"></textarea><div class="nav"><button class="btn ghost" id="vbtn" data-a="vrec">🎤 Aufnahme starten</button><button class="btn" data-a="vsend">Auswerten</button></div><div id="aires"></div>`;
+  if (v === 'bc') b.innerHTML = `<p class="mut">Strichcode oder QR-Code auf der Verpackung scannen. Die Nährwerte kommen aus Open Food Facts; gescannte Produkte werden in deiner Datenbank gespeichert.</p><button class="btn" id="bcscan" data-a="bcscan">📷 Kamera-Scan starten</button><video id="bcvid" class="scan" playsinline muted hidden></video><div class="rowc"><input id="bcn" inputmode="numeric" placeholder="oder Nummer eintippen"><button class="btn sm ghost" data-a="bclookup">Suchen</button></div><div id="bcres"></div>`;
   if (v === 'man') b.innerHTML = `<input id="mn" placeholder="Name"><div class="grid2"><input id="mk" type="number" placeholder="kcal"><input id="mp" type="number" placeholder="Protein g"><input id="mc" type="number" placeholder="Carbs g"><input id="mf" type="number" placeholder="Fett g"></div><button class="btn" data-a="manadd">Hinzufügen</button>`;
 }
 function fsearch(q) {
-  q = q.toLowerCase(); const recent = S.food.recent || [];
-  FLIST = [...S.food.custom, ...recent, ...FOODS].filter((f, i, a) => a.findIndex(x => x.n === f.n) === i).filter(f => f.n.toLowerCase().includes(q)).slice(0, 40);
-  $('#fl').innerHTML = FLIST.map(foodRow).join('') || '<p class="mut">Nichts gefunden – nutze „Manuell“ oder den KI-Scan.</p>';
+  q = q.toLowerCase().trim(); const recent = S.food.recent || [], ws = q.split(/\s+/);
+  FLIST = [...recent, ...S.food.custom, ...FOODS, ...FOODDB].filter((f, i, a) => a.findIndex(x => x.n === f.n) === i).filter(f => { const n = f.n.toLowerCase(); return ws.every(w => n.includes(w)); }).slice(0, 40);
+  $('#fl').innerHTML = FLIST.map(foodRow).join('') || '<p class="mut">Lokal nichts gefunden – durchsuche die Online-Datenbank oder nutze Foto, Sprache oder „Manuell“.</p>';
 }
 function addEntry(slot, e) {
   dayFood(S.ui.nday || todayK()).e[slot].push(e); save();
 }
 function amountModal(f) {
-  modal(`<h3>${esc(f.n)}</h3><p class="mut">${f.k} kcal · P ${f.p} · C ${f.c} · F ${f.f} (pro 100 g)</p><label class="f"><span>Menge (g)</span><input id="amt" type="number" value="100"></label><button class="btn" data-a="amtok">Hinzufügen</button>`);
+  modal(`<h3>${esc(f.n)}</h3><p class="mut">${f.k} kcal · P ${f.p} · C ${f.c} · F ${f.f} (pro 100 g)</p><label class="f"><span>Menge (g)${f.sv ? ` · übliche Portion ${f.sv} g` : ''}</span><input id="amt" type="number" value="${f.sv || 100}"></label><button class="btn" data-a="amtok">Hinzufügen</button>`);
   S.ui.pf = f;
 }
 async function shrink(file, max) {
@@ -245,17 +253,36 @@ async function shrink(file, max) {
   return c.toDataURL('image/jpeg', .85).split(',')[1];
 }
 const AI_PROMPT = 'Analysiere das Foto einer Mahlzeit. Identifiziere jedes Lebensmittel, schätze die Portion in Gramm und die Nährwerte dieser Portion. Antworte AUSSCHLIESSLICH mit JSON: {"items":[{"name":"","grams":0,"kcal":0,"protein":0,"carbs":0,"fat":0}],"confidence":"low|mid|high","note":""}. Namen auf Deutsch. Sei realistisch und nenne bei Unsicherheit mittlere Werte.';
-async function aiScan(file) {
-  const out = $('#aires'); out.innerHTML = '<p class="mut">⏳ Das System analysiert dein Essen…</p>';
+const VOICE_PROMPT = 'Der Nutzer beschreibt (gesprochen oder getippt), was er gegessen und getrunken hat. Zerlege die Beschreibung in einzelne Lebensmittel, schätze bei fehlenden Angaben übliche Portionsgrößen in Gramm (bei Getränken ml = g) und die Nährwerte dieser Portion. Antworte AUSSCHLIESSLICH mit JSON: {"items":[{"name":"","grams":0,"kcal":0,"protein":0,"carbs":0,"fat":0}],"confidence":"low|mid|high","note":""}. Namen auf Deutsch. Ignoriere Füllwörter und Versprecher der Spracherkennung.';
+const AI_MODEL = 'claude-sonnet-5-5';
+// Ein Aufruf der Claude-API direkt aus dem Browser (Key liegt nur lokal auf dem Gerät)
+async function claudeReq(body) {
+  const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': S.set.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model: AI_MODEL, ...body }) });
+  const j = await r.json(); if (!r.ok) throw new Error(j.error && j.error.message || r.status);
+  if (j.stop_reason === 'refusal') throw new Error('Die KI hat diese Anfrage abgelehnt');
+  const t = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+  if (!t) throw new Error(j.stop_reason === 'max_tokens' ? 'Antwort wurde abgeschnitten' : 'Leere Antwort');
+  return t;
+}
+// Foto oder Beschreibung → Liste von Einträgen, die der Nutzer vor dem Hinzufügen korrigieren kann
+async function aiFood(content) {
+  const out = $('#aires'); if (!S.set.key) { out.innerHTML = '<p class="chg">Bitte zuerst den API-Key unter „Hunter“ eintragen.</p>'; return; }
+  out.innerHTML = '<p class="mut">⏳ Das System analysiert dein Essen…</p>';
   try {
-    const data = await shrink(file, 1024);
-    const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': S.set.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 1200, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } }, { type: 'text', text: AI_PROMPT }] }] }) });
-    const j = await r.json(); if (!r.ok) throw new Error(j.error && j.error.message || r.status);
-    const res = JSON.parse(j.content.map(c => c.text || '').join('').match(/\{[\s\S]*\}/)[0]);
-    S.ui.ai = res.items.map(i => ({ n: i.name, g: +i.grams, k: +i.kcal, p: +i.protein, c: +i.carbs, f: +i.fat }));
+    const mt = (await claudeReq({ max_tokens: 4000, output_config: { effort: 'low' }, messages: [{ role: 'user', content }] })).match(/\{[\s\S]*\}/);
+    if (!mt) throw new Error('Antwort nicht lesbar');
+    const res = JSON.parse(mt[0]);
+    S.ui.ai = (res.items || []).map(i => ({ n: i.name, g: +i.grams || 0, k: +i.kcal || 0, p: +i.protein || 0, c: +i.carbs || 0, f: +i.fat || 0 }));
+    if (!S.ui.ai.length) throw new Error('Keine Lebensmittel erkannt');
     giveBadge('ai1');
-    out.innerHTML = `<p class="mut">Sicherheit: ${esc(res.confidence)} ${esc(res.note || '')}</p>${S.ui.ai.map((i, n) => `<div class="fe"><span>${esc(i.n)}</span><span><input class="sm" type="number" data-ai="${n}" value="${fmt(i.g)}"> g · <b>${fmt(i.k)}</b> kcal</span></div>`).join('')}<button class="btn" data-a="aiadd">Alles hinzufügen</button>`;
-  } catch (e) { out.innerHTML = `<p class="chg">Fehler: ${esc(e.message)}. Prüfe API-Key und Internet.</p>`; }
+    const o = $('#aires'); if (!o) return;
+    o.innerHTML = `<p class="mut">Sicherheit: ${esc(res.confidence)} ${esc(res.note || '')}</p>${S.ui.ai.map((i, n) => `<div class="fe"><span>${esc(i.n)}</span><span><input class="sm" type="number" data-ai="${n}" value="${fmt(i.g)}"> g · <b>${fmt(i.k)}</b> kcal</span></div>`).join('')}<button class="btn" data-a="aiadd">Alles hinzufügen</button>`;
+  } catch (e) { const o = $('#aires'); if (o) o.innerHTML = `<p class="chg">Fehler: ${esc(e.message)}. Prüfe API-Key und Internet.</p>`; }
+}
+async function aiScan(file) {
+  $('#aires').innerHTML = '<p class="mut">⏳ Foto wird vorbereitet…</p>';
+  try { aiFood([{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await shrink(file, 1024) } }, { type: 'text', text: AI_PROMPT }]); }
+  catch (e) { $('#aires').innerHTML = `<p class="chg">Foto konnte nicht gelesen werden: ${esc(e.message)}</p>`; }
 }
 
 // ---------- KI-Coach ----------
@@ -269,20 +296,17 @@ function coachCtx() {
   const w = curWeek(), wk = S.plan.weeks[w - 1], si = nextSession(w), t = S.nut ? targets() : null;
   return JSON.stringify({
     heute: todayK(), profil: { geschlecht: S.profile.sex, alter: S.profile.age, gewicht: lastWeight(), stufe: S.profile.exp, ziel: S.profile.goal, wettkampf: S.profile.compDate || null, tage: S.profile.days.length, minuten: S.profile.minutes, schwach: S.profile.weak, verletzungen: S.profile.injuries },
+    status: S.status ? { art: S.status.type, seit: S.status.since, training_pausiert: S.status.pause, bereich: S.status.area || null } : 'fit', wiedereinstieg: (S.mods[w] || {}).reentry ? S.mods[w] : null,
     e1rm: S.e1, woche: w, phase: wk.label, naechste_einheit: si == null ? null : wk.sessions[si].items.map(it => `${EX[it.ex].n} ${it.sets}x${it.reps}@${it.rpe}`),
     letzte_analysen: S.reports.slice(0, 2).map(r => ({ w: r.week, umsetzung: r.compliance, aenderungen: r.changes })), mods: S.mods[w + 1] || null,
     ernaehrung: t ? { kcal: t.kcal, p: t.p, c: t.c, f: t.f } : null, gewicht_verlauf: S.weights.slice(-6).map(x => x.kg)
   });
 }
-async function callClaude(msgs, sys) {
-  const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': S.set.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 1600, system: sys, messages: msgs }) });
-  const j = await r.json(); if (!r.ok) throw new Error(j.error && j.error.message || r.status);
-  return j.content.map(c => c.text || '').join('');
-}
+const callClaude = (msgs, sys) => claudeReq({ max_tokens: 8000, output_config: { effort: 'medium' }, system: sys, messages: msgs });
 const mdLite = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
 function coachV() {
   const m = S.coach.msgs, busy = S.ui.cbusy;
-  return `<main class="coach"><h2>🤖 Coach</h2>${S.set.key ? '' : '<div class="sys warn">Zuerst unter „Hunter“ deinen Anthropic-API-Key eintragen.</div>'}
+  return `<main class="coach"><h2>Coach</h2>${S.set.key ? '' : '<div class="sys warn">Zuerst unter „Hunter“ deinen Anthropic-API-Key eintragen.</div>'}
   <div class="chat">${m.length ? m.map((x, i) => `<div class="msg ${x.r}">${mdLite(x.t)}${x.act && !x.done ? `<div class="act"><b>Vorschlag:</b><br>${x.act.map(a => '• ' + actText(a)).join('<br>')}<br><button class="btn sm" data-a="capply" data-i="${i}">Übernehmen</button></div>` : ''}${x.done ? '<div class="act ok">✔ übernommen</div>' : ''}</div>`).join('') : '<p class="mut">Frag mich alles zu Training, Technik, Plan oder Ernährung. Ich kenne deinen Plan und deine Logs. Für eine Technik-Analyse lade ein Video hoch.</p>'}${busy ? '<div class="msg assistant">⏳ Das System denkt nach…</div>' : ''}</div>
   <div class="card"><div class="grid2">${sel('cl', 'Video: Übung', [['Kniebeuge', 'Kniebeuge'], ['Bankdrücken', 'Bankdrücken'], ['Kreuzheben', 'Kreuzheben'], ['andere Übung', 'Andere']], S.ui, false).replace('data-b="cl"', 'id="cl"')}<label class="f"><span>Video analysieren</span><span class="btn sm">🎥 Video wählen<input type="file" id="cvid" accept="video/*" hidden></span></label></div><small class="mut">Aufnahme von der Seite (oder 45°), ganzer Körper und Stange im Bild, ein Satz. Es werden 8 Standbilder ausgewertet, die Auswertung ist also eine Einschätzung und kein Ersatz für einen Live-Coach.</small></div>
   <div class="chatin"><textarea id="cin" rows="2" placeholder="Nachricht an den Coach…"></textarea><button class="btn" data-a="csend">Senden</button></div>${m.length ? '<button class="btn sm ghost" data-a="cclear">Chat leeren</button>' : ''}</main>`;
@@ -297,7 +321,7 @@ function actText(a) {
 function applyAct(a) {
   const num = (v, lo, hi) => Math.min(hi, Math.max(lo, +v || 0));
   if (a.type === 'mods') { const wn = num(a.week, curWeek(), S.plan.weeks.length), m = S.mods[wn] = S.mods[wn] || {}; ['S', 'B', 'D'].forEach(l => { if (a[l] != null) m[l] = num(a[l], -2, 1); }); if (a.all != null) m.all = num(a.all, -2, 1); if (a.deload) m.deload = true; }
-  if (a.type === 'injury' && AREAS[a.area]) { const sev = num(a.sev, 1, 3), ex = S.profile.injuries.find(i => i.area === a.area); if (ex) ex.sev = sev; else S.profile.injuries.push({ area: a.area, sev }); const w = curWeek(); rebuildFuture(S.logs[w] && Object.keys(S.logs[w]).length ? w + 1 : w); }
+  if (a.type === 'injury' && AREAS[a.area]) setInjury(a.area, num(a.sev, 1, 3));
   if (a.type === 'e1' && S.e1[a.lift]) S.e1[a.lift] = r1(num(a.value, S.e1[a.lift] * .9, S.e1[a.lift] * 1.1));
   if (a.type === 'kcal' && S.nut) S.nut.adj = (S.nut.adj || 0) + num(a.delta, -300, 300);
 }
@@ -380,19 +404,12 @@ const ACT = {
   },
   manadd: () => { const n = $('#mn').value || 'Eintrag', k = +$('#mk').value; if (!(k >= 0)) return; addEntry(S.ui.fslot, { n, g: 0, k, p: +$('#mp').value || 0, c: +$('#mc').value || 0, f: +$('#mf').value || 0 }); addXP(5); save(); modal(''); render(); },
   aiadd: () => { S.ui.ai.forEach(i => addEntry(S.ui.fslot, i)); addXP(15); checkUnlocks(); save(); modal(''); render(); },
-  bclookup: async () => {
-    const out = $('#bcres'), n = $('#bcn').value.trim(); out.innerHTML = '⏳';
-    try {
-      const j = await (await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(n)}.json`)).json(); if (j.status !== 1) throw 0;
-      const p = j.product, m = p.nutriments, f = { n: p.product_name || 'Produkt', k: +m['energy-kcal_100g'] || 0, p: +m.proteins_100g || 0, c: +m.carbohydrates_100g || 0, f: +m.fat_100g || 0 };
-      S.food.custom.push(f); amountModal(f);
-    } catch (e) { out.innerHTML = '<p class="chg">Produkt nicht gefunden.</p>'; }
-  },
   chinfo: el => { const c = CHARS.find(x => x.id === el.dataset.id), u = S.hero.unlocked[c.id]; modal(`<div class="center">${figure(c, !u)}<h3>${u ? c.n : '???'}</h3><p class="mut">${c.rar}</p><p>${u ? '„' + c.q + '“' : c.need ? `Erreiche einen Streak von ${c.need} Tagen.` : 'Spezial-Abzeichen erforderlich: ' + BADGES[c.badge][1]}</p><button class="btn" data-a="mclose">OK</button></div>`); },
   savekey: () => { S.set.key = $('#apikey').value.trim(); save(); alert('Gespeichert (nur auf diesem Gerät).'); },
   export: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); a.download = 'iron-ascent-backup.json'; a.click(); },
   reset: () => { if (confirm('WIRKLICH alles löschen?')) { localStorage.removeItem(KEY); location.reload(); } },
 };
+Object.assign(ACT, XACT);
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el && ACT[el.dataset.a]) ACT[el.dataset.a](el, e); });
 document.addEventListener('change', e => {
   const t = e.target;
@@ -405,6 +422,7 @@ document.addEventListener('change', e => {
     const [ii, k, f] = t.dataset.l.split(','), { w, s } = S.ui.sess; S.logs[w][s].items[+ii].sets[+k][f] = +t.value; save();
   } else if (t.dataset.ai) { const i = S.ui.ai[+t.dataset.ai], g = +t.value, x = g / i.g; ['k', 'p', 'c', 'f'].forEach(m => i[m] *= x); i.g = g; }
   else if (t.id === 'aiimg' && t.files[0]) aiScan(t.files[0]);
+  else if (t.id === 'sttype') statusModal(t.value);
   else if (t.id === 'cl') S.ui.cl = t.value;
   else if (t.id === 'cvid' && t.files[0]) {
     const f = t.files[0], lift = S.ui.cl || 'Kniebeuge', q = ($('#cin').value || '').trim();

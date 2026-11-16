@@ -6,7 +6,7 @@ function fresh() {
     profile: null, nut: null, plan: null, e1: null, logs: {}, mods: {}, reports: [], weights: [],
     food: { days: {}, custom: [] },
     hero: { xp: 0, streak: 0, best: 0, lastDay: null, freeze: 1, unlocked: {}, badges: {}, quests: {}, prs: {}, sets: 0, sessions: 0, weeksDone: 0, bossWon: {} },
-    set: { key: '' }, ui: { tab: 'home' }, sync: { token: '', gistId: '', base: 0 }, mod: 0, coach: { msgs: [] },
+    set: { key: '' }, ui: { tab: 'home' }, sync: { token: '', gistId: '', base: 0 }, mod: 0, coach: { msgs: [] }, status: null, statusLog: [],
   };
 }
 let S = (() => { try { const r = JSON.parse(localStorage.getItem(KEY)); if (r) return Object.assign(fresh(), r); } catch (e) { } return fresh(); })();
@@ -114,7 +114,16 @@ function buildPlan(p) {
 }
 function rebuildFuture(fromWeek) {
   const warn = S.plan.notes = []; const w = m => { if (!warn.includes(m)) warn.push(m); }; const tpl = TPL[S.profile.days.length] || TPL[3];
-  S.plan.weeks.forEach(wk => { if (wk.n >= fromWeek) wk.sessions = tpl.map((t, si) => buildSession(S.profile, wk, si, t, w)); });
+  // Begonnene/erledigte Einheiten bleiben unverändert, damit Plan und Log zusammenpassen
+  S.plan.weeks.forEach(wk => {
+    if (wk.n < fromWeek) return;
+    wk.sessions = tpl.map((t, si) => {
+      const L = (S.logs[wk.n] || {})[si];
+      if (L && wk.sessions[si] && (L.done || L.skipped || L.items.some(li => li.sets.some(x => x.done)))) return wk.sessions[si];
+      if (L) delete S.logs[wk.n][si];
+      return buildSession(S.profile, wk, si, t, w);
+    });
+  });
 }
 
 // ---------- Sätze, Lasten ----------
@@ -123,11 +132,14 @@ function itemSets(it, wn) {
   if (it.role === 'main') { const a = m[it.lift] || 0, b = m.all || 0; n += a < 0 && b < 0 ? Math.min(a, b) : a + b; } else if ((m.all || 0) < 0) n -= 1;
   n = Math.max(it.role === 'main' ? 2 : 1, n); let rpe = it.rpe;
   if (m.deload) { n = Math.max(2, Math.ceil(n / 2)); rpe = Math.min(rpe, 6.5); }
+  if (m.rpeCap) rpe = Math.min(rpe, m.rpeCap);
   return Array.from({ length: n }, (_, k) => ({ reps: it.reps, rpe: it.top && k > 0 ? Math.max(6, rpe - 1) : rpe, top: it.top && k === 0 }));
 }
-function plannedLoad(it, set) {
-  if (it.role === 'main' && S.e1) return Math.max(20, rnd(S.e1[it.lift] * EX[it.ex].f * pct(set.reps, set.rpe)));
-  return accSuggest(it.ex);
+// wn = Woche (für den Lastfaktor beim Wiedereinstieg nach Krankheit/Pause)
+function plannedLoad(it, set, wn) {
+  const lf = (S.mods[wn] || {}).load || 1;
+  if (it.role === 'main' && S.e1) return Math.max(20, rnd(S.e1[it.lift] * EX[it.ex].f * pct(set.reps, set.rpe) * lf));
+  const a = accSuggest(it.ex); return a && lf < 1 ? rnd(a * lf, 1) : a;
 }
 function accSuggest(ex) {
   const ws = Object.keys(S.logs).map(Number).sort((a, b) => b - a);
@@ -153,9 +165,56 @@ function initLog(w, s) {
   S.logs[w] = S.logs[w] || {};
   if (!S.logs[w][s]) {
     const ses = S.plan.weeks[w - 1].sessions[s];
-    S.logs[w][s] = { done: false, items: ses.items.map(it => ({ ex: it.ex, sets: itemSets(it, w).map(x => ({ w: plannedLoad(it, x) || 0, r: x.reps, rpe: x.rpe, done: false })) })) };
+    S.logs[w][s] = { done: false, items: ses.items.map(it => ({ ex: it.ex, sets: itemSets(it, w).map(x => ({ w: plannedLoad(it, x, w) || 0, r: x.reps, rpe: x.rpe, done: false })) })) };
   }
   return S.logs[w][s];
+}
+
+// ---------- Krank / verletzt / Pause: Meldung und Wiedereinstieg ----------
+// [bis … Tage Pause, Stufen je Woche: Lastfaktor, RPE-Deckel, Satz-Anpassung]. Kurze Pausen kosten kaum Kraft;
+// der abgestufte Einstieg dient vor allem der Belastungsverträglichkeit (Sehnen, Gelenke, Kreislauf nach Infekt).
+const REENTRY = [
+  [3, [[.95, 8, 0]]],
+  [7, [[.9, 7.5, -1]]],
+  [14, [[.85, 7, -1], [.93, 8, 0]]],
+  [28, [[.8, 7, -1], [.88, 7.5, -1], [.95, 8.5, 0]]],
+  [1e9, [[.7, 6.5, -1], [.8, 7, -1], [.88, 7.5, 0], [.95, 8.5, 0]]],
+];
+function reentryPlan(days, hard) { let i = REENTRY.findIndex(r => days <= r[0]); if (hard) i = Math.min(REENTRY.length - 1, i + 1); return REENTRY[i][1]; }
+const monOf = k => { const d = new Date(k + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return dkey(d); };
+const offDay = k => !!(S.status && S.status.pause && k >= S.status.since) || (S.statusLog || []).some(x => x.pause && k >= x.since && k <= x.until);
+function setInjury(area, sev) {
+  const inj = S.profile.injuries, i = inj.findIndex(x => x.area === area);
+  if (sev > 0) { if (i >= 0) inj[i].sev = sev; else inj.push({ area, sev }); } else if (i >= 0) inj.splice(i, 1);
+  rebuildFuture(curWeek());
+}
+function startStatus(o) {
+  S.status = { type: o.type, sev: o.sev || 0, area: o.area || '', isev: o.isev || 0, pause: !!o.pause, since: o.since || todayK() };
+  if (o.type === 'injured' && o.area) setInjury(o.area, o.isev || 2);
+  save();
+}
+function endStatus(opt) {
+  const st = S.status; if (!st) return null;
+  const t = todayK(), days = Math.max(1, Math.round((new Date(t + 'T12:00:00') - new Date(st.since + 'T12:00:00')) / 864e5)), res = { days, steps: [], shifted: 0, skipped: 0, inj: '' };
+  if (st.type === 'injured' && st.area && opt && opt.injSev != null) { setInjury(st.area, opt.injSev); res.inj = opt.injSev ? `${AREAS[st.area]}: Stufe ${opt.injSev} – belastende Übungen bleiben ersetzt.` : `${AREAS[st.area]}: ausgeheilt – Übungen wieder freigegeben.`; }
+  if (st.pause) {
+    const monW = k => addDays(monOf(S.plan.start), 7 * (k - 1)), cur = monOf(t); let w = curWeek();
+    if (S.profile.compDate) { // Wettkampftermin fix: komplett verpasste Wochen überspringen
+      while (w < S.plan.weeks.length && monW(w) < cur) { S.plan.weeks[w - 1].sessions.forEach((_, s) => { if (!isDone(w, s)) { initLog(w, s).skipped = true; res.skipped++; } }); w = curWeek(); }
+    } else { // sonst den Plan um die verpassten Wochen nach hinten schieben
+      const diff = Math.round((new Date(cur + 'T12:00:00') - new Date(monW(w) + 'T12:00:00')) / 6048e5);
+      if (diff > 0) { S.plan.start = addDays(S.plan.start, 7 * diff); res.shifted = diff; }
+    }
+    reentryPlan(days, st.type === 'sick' && st.sev >= 2).forEach(([load, cap, sets], i) => {
+      const wn = w + i; if (wn > S.plan.weeks.length) return;
+      const m = S.mods[wn] = S.mods[wn] || {}; m.load = load; m.rpeCap = cap; if (sets) m.all = Math.min(m.all || 0, sets); m.reentry = true;
+      // angelegte, aber unberührte Logs verwerfen, damit die neuen Lasten gelten
+      Object.entries(S.logs[wn] || {}).forEach(([s, L]) => { if (!L.done && !L.skipped && !L.items.some(li => li.sets.some(x => x.done))) delete S.logs[wn][s]; });
+      res.steps.push({ wn, load, cap, sets });
+    });
+  }
+  (S.statusLog = S.statusLog || []).push({ ...st, until: t, days }); S.status = null; save();
+  return res;
 }
 
 // ---------- Wochenanalyse + automatische Anpassung ----------
@@ -182,7 +241,7 @@ function analyzeWeek(wn) {
   const comp = planned ? done / planned : 0; rep.compliance = Math.round(comp * 100);
   rep.lines.push(`Umsetzung: ${done}/${planned} Sätze (${rep.compliance}%).`);
   const nm = S.mods[wn + 1] = S.mods[wn + 1] || {};
-  const canUpdate = !wk.deload && wk.phase !== 'taper';
+  const canUpdate = !wk.deload && wk.phase !== 'taper' && !(S.mods[wn] || {}).reentry;
   for (const l of ['S', 'B', 'D']) {
     const t = st[l];
     if (t.est.length && canUpdate) {
@@ -307,6 +366,7 @@ function rollStreak() {
   let d = addDays(h.lastDay, 1);
   while (d < t) {
     if (daySuccess(d)) { h.streak++; h.best = Math.max(h.best, h.streak); if (h.streak % 7 === 0 && h.freeze < 2) h.freeze++; }
+    else if (offDay(d)) { /* krank/Pause: Streak eingefroren */ }
     else if (h.freeze > 0) h.freeze--; else h.streak = 0;
     h.lastDay = d; d = addDays(d, 1);
   }
