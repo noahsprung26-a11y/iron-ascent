@@ -10,8 +10,10 @@ function sessDate(w, s) {
   const days = S.profile.days.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)), d = days[s % days.length];
   const st = new Date(S.plan.start + 'T12:00:00'), dt = new Date(st);
   dt.setDate(st.getDate() - ((st.getDay() + 6) % 7) + 7 * (w - 1) + ((d + 6) % 7));
-  return { k: dkey(dt), txt: `${DAYN[d]} ${String(dt.getDate()).padStart(2, '0')}.${String(dt.getMonth() + 1).padStart(2, '0')}.` };
+  const mv = (S.plan.dt || {})[w + '-' + s], k = mv || dkey(dt); // verschobene Einheit
+  return { k, txt: dLbl(k), moved: !!mv };
 }
+const dLbl = k => { const d = new Date(k + 'T12:00:00'); return `${DAYN[d.getDay()]} ${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.`; };
 const sdl = (w, s) => { const x = sessDate(w, s); return x.txt + (x.k === todayK() ? ' (heute)' : ''); };
 const fmt = n => Math.round(n);
 let D = null; // Wizard-Entwurf
@@ -119,7 +121,12 @@ function home() {
   const w = curWeek(), si = nextSession(w), k = todayK(), qs = questsFor(k), done = qs.filter(q => q.done).length;
   const wk = S.plan.weeks[w - 1], r = S.reports[0];
   let next = '<div class="card">Plan abgeschlossen! Unter „Plan“ kannst du einen neuen Zyklus starten.</div>';
-  if (si != null) { const s = wk.sessions[si]; next = `<div class="card glow"><small class="mut">Nächste Quest · Woche ${w}</small><h3>${sdl(w, si)} · ${s.name}: ${s.focus}</h3><p class="mut">${s.items.length} Übungen · ca. ${s.est} Min.</p><button class="btn" data-a="open" data-w="${w}" data-s="${si}">Quest starten</button></div>`; }
+  if (si != null) {
+    const s = wk.sessions[si], sk = sessDate(w, si).k, miss = sk < k, L = (S.logs[w] || {})[si], begun = L && L.items.some(li => li.sets.some(x => x.done));
+    next = `<div class="card glow"><small class="mut">Nächste Quest · Woche ${w}</small><h3>${sdl(w, si)} · ${s.name}: ${s.focus}</h3>
+    ${miss && !begun ? `<div class="sys warn"><div class="sys-t">VERPASST?</div><p>Diese Einheit war für ${dLbl(sk)} geplant. Heute nachholen oder auf einen anderen Tag verschieben? Die folgenden Einheiten rücken mit.</p></div>` : ''}
+    <p class="mut">${s.items.length} Übungen · ca. ${s.est} Min.</p><div class="nav">${begun ? '' : `<button class="btn ghost" data-a="mvopen" data-w="${w}" data-s="${si}">${miss ? 'Verschieben' : 'Heute keine Zeit'}</button>`}<button class="btn" data-a="open" data-w="${w}" data-s="${si}">${miss && !begun ? 'Heute nachholen' : 'Quest starten'}</button></div></div>`;
+  }
   const t = S.nut && targets(), f = dayTot(k);
   return `<main>${isRestDay(k) ? '<div class="sys"><div class="sys-t">[SYSTEM]</div>Heute ist Ruhetag. Erholung ist Teil des Trainings.</div>' : ''}${S.status ? statusCard() : ''}${next}${S.status ? '' : statusCard()}${bossBar(w)}
   <div class="card"><h3>Tägliche Quests <small>${done}/${qs.length} · ${done >= 3 ? '✔ Streak-Tag gesichert' : 'min. 3 für Streak'}</small></h3>${qs.map(q => `<div class="q ${q.done ? 'ok' : ''}" ${q.manual ? `data-a="qtog" data-id="${q.id}"` : ''}><span>${q.done ? '✔' : '○'}</span>${q.label}${q.manual ? ' <small>(tippen)</small>' : ''}</div>`).join('')}<small class="mut">Streak: ${curStreak()} Tage · Bester: ${Math.max(S.hero.best, curStreak())} · Freeze-Tokens: ${S.hero.freeze}</small></div>
@@ -136,7 +143,7 @@ function train() {
   if (S.ui.sess) return sessionV();
   const w = S.ui.viewW || curWeek(), wk = S.plan.weeks[w - 1];
   return `<main><div class="rowc"><button class="btn sm ghost" data-a="vw" data-d="-1">‹</button><h2>Woche ${w}/${S.plan.weeks.length} <small>${wk.label}</small></h2><button class="btn sm ghost" data-a="vw" data-d="1">›</button></div>${bossBar(w)}
-  ${wk.sessions.map((s, i) => { const L = (S.logs[w] || {})[i]; return `<div class="card sess ${L && L.done ? 'done' : ''}"><div><h3>${sdl(w, i)} · ${s.name}: ${s.focus}</h3><small class="mut">${L && L.done ? '✔ erledigt ' + L.date : L && L.skipped ? 'übersprungen' : s.items.length + ' Übungen · ca. ' + s.est + ' Min.'}${s.over ? ' · ⚠ knapp im Zeitbudget' : ''}</small></div><button class="btn sm" data-a="open" data-w="${w}" data-s="${i}">${L && L.done ? 'Ansehen' : 'Öffnen'}</button></div>`; }).join('')}</main>`;
+  ${wk.sessions.map((s, i) => { const L = (S.logs[w] || {})[i]; return `<div class="card sess ${L && L.done ? 'done' : ''}"><div><h3>${sdl(w, i)} · ${s.name}: ${s.focus}</h3><small class="mut">${L && L.done ? '✔ erledigt ' + L.date : L && L.skipped ? 'übersprungen' : s.items.length + ' Übungen · ca. ' + s.est + ' Min.'}${s.over ? ' · ⚠ knapp im Zeitbudget' : ''}${sessDate(w, i).moved && !isDone(w, i) ? ' · verschoben' : ''}</small></div><div class="rowc">${isDone(w, i) ? '' : `<button class="btn sm ghost" data-a="mvopen" data-w="${w}" data-s="${i}" title="Verschieben">⇢</button>`}<button class="btn sm" data-a="open" data-w="${w}" data-s="${i}">${L && L.done ? 'Ansehen' : 'Öffnen'}</button></div></div>`; }).join('')}</main>`;
 }
 function sessionV() {
   const { w, s } = S.ui.sess, ses = S.plan.weeks[w - 1].sessions[s], L = initLog(w, s), ro = L.done;
@@ -146,14 +153,15 @@ function sessionV() {
   ${ses.items.map((it, ii) => {
     const ps = itemSets(it, w), li = L.items[ii], e = EX[it.ex];
     const desc = it.role === 'main' ? `${ps.length} ${ps.length === 1 ? 'Satz' : 'Sätze'} · ${it.top && ps.length > 1 ? 'Top-Set + Back-off' : 'gleiche Last'} · Ziel ${it.reps} Wdh @ RPE ${ps[0].rpe}` : `${ps.length} × ${it.rep ? it.rep[0] + '–' + it.rep[1] : it.reps} Wdh @ RPE ${ps[0].rpe}`;
-    return `<div class="card ex ${it.role}"><h4>${e.n} <small class="mut">${desc}</small></h4>
+    const so = ro ? [] : swapOpts(it).filter(id => id === it.ex || !ses.items.some(o => o.ex === id)), title = so.length > 1 ? `<select class="swap" data-swap="${ii}">${so.map(id => `<option value="${id}" ${id === it.ex ? 'selected' : ''}>${EX[id].n}</option>`).join('')}</select>` : e.n;
+    return `<div class="card ex ${it.role}"><h4>${title} <small class="mut">${desc}</small></h4>
     <div class="setrow head"><span>#</span><span>Plan</span><span>kg</span><span>Wdh</span><span>RPE</span><span></span></div>
     ${li.sets.map((x, k) => { const p = ps[k]; const pl = p ? `${p.reps}×${plannedLoad(it, p, w) || '?'}@${p.rpe}` : 'Extra'; return `<div class="setrow ${x.done ? 'ok' : ''}"><span>${k + 1}</span><span class="pl">${pl}</span>
       <input type="number" step="0.5" data-l="${ii},${k},w" value="${x.w || ''}" ${ro ? 'disabled' : ''} inputmode="decimal"><input type="number" data-l="${ii},${k},r" value="${x.r}" ${ro ? 'disabled' : ''} inputmode="numeric"><input type="number" step="0.5" data-l="${ii},${k},rpe" value="${x.rpe}" ${ro ? 'disabled' : ''} inputmode="decimal">
       <button class="ck" data-a="ck" data-i="${ii}" data-k="${k}" ${ro ? 'disabled' : ''}>${x.done ? '✔' : '○'}</button></div>`; }).join('')}
-    ${ro ? '' : `<button class="btn sm ghost" data-a="addset" data-i="${ii}">+ Satz</button>`}</div>`;
+    ${adjCard(w, s, ii)}${ro ? '' : `<button class="btn sm ghost" data-a="addset" data-i="${ii}">+ Satz</button>`}</div>`;
   }).join('')}
-  ${ro ? `<div class="card">Quest abgeschlossen. Erholung ${L.energy || '-'}/5 · Schlaf ${L.sleep || '-'}/5</div>` : `<div class="nav"><button class="btn ghost" data-a="skip">Überspringen</button><button class="btn" data-a="finish">Quest abschließen</button></div>`}</main>`;
+  ${ro ? `<div class="card">Quest abgeschlossen. Erholung ${L.energy || '-'}/5 · Schlaf ${L.sleep || '-'}/5</div>` : `<div class="nav">${L.items.some(li => li.sets.some(x => x.done)) ? '' : `<button class="btn ghost" data-a="mvopen" data-w="${w}" data-s="${s}">Verschieben</button>`}<button class="btn ghost" data-a="skip">Ausfallen lassen</button><button class="btn" data-a="finish">Quest abschließen</button></div>`}</main>`;
 }
 
 // ---------- Plan ----------
@@ -163,7 +171,7 @@ function planV() {
   <div class="card"><h4>Geschätzte Maxima (e1RM)</h4><div class="grid3">${['S', 'B', 'D'].map(l => `<div class="stat"><b>${r1(S.e1[l])}</b><small>${LIFTS[l]}</small></div>`).join('')}</div><small class="mut">Σ ${r1(S.e1.S + S.e1.B + S.e1.D)} kg · wird nach jeder Woche anhand deiner Ist-Leistung neu kalibriert.</small></div>
   <div class="card"><h4>Wochenanalysen</h4>${S.reports.length ? S.reports.map(r => `<details><summary>Woche ${r.week} · Umsetzung ${r.compliance}%</summary>${r.lines.map(l => `<p>${l}</p>`).join('')}${r.changes.map(l => `<p class="chg">➜ ${l}</p>`).join('')}</details>`).join('') : '<p class="mut">Nach der ersten vollständig eingetragenen Woche erscheint hier die Auswertung samt Anpassungen.</p>'}</div>
   ${p.weeks.map(wk => `<details ${wk.n === w0 ? 'open' : ''}><summary class="wsum"><b>W${wk.n}</b> ${wk.label} ${wk.n < w0 ? '✔' : ''}${(S.mods[wk.n] || {}).deload ? ' · Auto-Deload' : ''}${(S.mods[wk.n] || {}).reentry ? ' · Wiedereinstieg' : ''}</summary>${wk.sessions.map((s, si) => `<div class="card slim"><b>${sdl(wk.n, si)}</b> · ${s.name}: ${s.focus} <small class="mut">~${s.est} Min.</small>${s.items.map(it => { const ps = itemSets(it, wk.n), p0 = ps[0], ld = plannedLoad(it, p0, wk.n); return `<div class="pi"><span>${EX[it.ex].n}</span><span>${ps.length}×${it.role === 'main' ? it.reps : it.rep ? it.rep.join('–') : it.reps} @${it.rpe}${ld ? ' · ' + ld + ' kg' : ''}</span></div>`; }).join('')}</div>`).join('')}</details>`).join('')}
-  <div class="card"><button class="btn ghost" data-a="newplan">Plan neu erstellen (Fragebogen)</button></div></main>`;
+  ${prefsCard()}<div class="card"><button class="btn ghost" data-a="newplan">Plan neu erstellen (Fragebogen)</button></div></main>`;
 }
 
 // ---------- Ernährung ----------
@@ -368,15 +376,17 @@ const ACT = {
   close: () => { S.ui.sess = null; save(); render(); },
   ck: el => {
     ckSet(+el.dataset.i, +el.dataset.k);
+    const { w, s } = S.ui.sess; if (S.logs[w][s].items[+el.dataset.i].sets[+el.dataset.k].done) liveDev(+el.dataset.i, +el.dataset.k); else S.ui.adj = null;
     const y = scrollY; render(); scrollTo(0, y);
   },
   addset: el => { const { w, s } = S.ui.sess, sets = S.logs[w][s].items[+el.dataset.i].sets, l = sets[sets.length - 1]; sets.push({ ...l, done: false }); save(); const y = scrollY; render(); scrollTo(0, y); },
-  skip: () => { const { w, s } = S.ui.sess; if (!confirm('Einheit überspringen?')) return; S.logs[w][s].skipped = true; if (weekDone(w)) { analyzeWeek(w); } S.ui.sess = null; save(); render(); },
+  skip: () => { const { w, s } = S.ui.sess; if (!confirm('Einheit ausfallen lassen? Sie wird nicht nachgeholt. Zum Verschieben nimm „Verschieben“.')) return; S.logs[w][s].skipped = true; if (weekDone(w)) { analyzeWeek(w); } S.ui.sess = null; save(); render(); },
   finish: () => modal(`<h3>Quest abschließen</h3><label class="f"><span>Energie / Erholung heute (1–5)</span><input id="en" type="range" min="1" max="5" value="3"></label><label class="f"><span>Schlaf letzte Nacht (1–5)</span><input id="sl" type="range" min="1" max="5" value="3"></label><h4>Schmerzen?</h4><div class="grid2">${Object.entries(AREAS).map(([k, v]) => `<label class="f"><span>${v}</span><select data-pain="${k}"><option value="0">–</option><option value="1">leicht</option><option value="2">mäßig</option><option value="3">stark</option></select></label>`).join('')}</div><button class="btn" data-a="finok">Abschließen</button>`),
   finok: () => {
     const pain = {}; document.querySelectorAll('[data-pain]').forEach(e => { if (+e.value) pain[e.dataset.pain] = +e.value; });
-    const { w, s } = S.ui.sess, r = finishSession(w, s, { energy: +$('#en').value, sleep: +$('#sl').value, pain });
-    modal(`<div class="center"><div class="sys-t">[SYSTEM]</div><h2>${r.boss ? 'Boss besiegt!' : 'Quest abgeschlossen!'}</h2><p>+${r.xp} XP · ${r.sets} Sätze</p>${r.prs.map(p => `<p class="chg">🏆 Neuer PR: ${p}</p>`).join('')}${r.report ? `<div class="card left"><h4>Wochenanalyse</h4>${r.report.lines.map(l => `<p>${l}</p>`).join('')}${r.report.changes.map(l => `<p class="chg">➜ ${l}</p>`).join('')}</div>` : ''}<button class="btn" data-a="mclose">Weiter</button></div>`);
+    const { w, s } = S.ui.sess, dv = sessionDev(w, s), r = finishSession(w, s, { energy: +$('#en').value, sleep: +$('#sl').value, pain });
+    S.ui.dev = dv.props; S.ui.adj = null;
+    modal(`<div class="center"><div class="sys-t">[SYSTEM]</div><h2>${r.boss ? 'Boss besiegt!' : 'Quest abgeschlossen!'}</h2><p>+${r.xp} XP · ${r.sets} Sätze</p>${r.prs.map(p => `<p class="chg">🏆 Neuer PR: ${p}</p>`).join('')}${r.report ? '' : devHtml(dv)}${r.report ? `<div class="card left"><h4>Wochenanalyse</h4>${r.report.lines.map(l => `<p>${l}</p>`).join('')}${r.report.changes.map(l => `<p class="chg">➜ ${l}</p>`).join('')}</div>` : ''}<button class="btn" data-a="mclose">Weiter</button></div>`);
     S.ui.sess = null; render();
   },
   mclose: () => { modal(''); render(); },

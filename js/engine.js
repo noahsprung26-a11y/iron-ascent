@@ -6,7 +6,7 @@ function fresh() {
     profile: null, nut: null, plan: null, e1: null, logs: {}, mods: {}, reports: [], weights: [],
     food: { days: {}, custom: [] },
     hero: { xp: 0, streak: 0, best: 0, lastDay: null, freeze: 1, unlocked: {}, badges: {}, quests: {}, prs: {}, sets: 0, sessions: 0, weeksDone: 0, bossWon: {} },
-    set: { key: '' }, ui: { tab: 'home' }, sync: { token: '', gistId: '', base: 0 }, mod: 0, coach: { msgs: [] }, status: null, statusLog: [],
+    set: { key: '' }, ui: { tab: 'home' }, sync: { token: '', gistId: '', base: 0 }, mod: 0, coach: { msgs: [] }, status: null, statusLog: [], prefs: { swap: {} },
   };
 }
 let S = (() => { try { const r = JSON.parse(localStorage.getItem(KEY)); if (r) return Object.assign(fresh(), r); } catch (e) { } return fresh(); })();
@@ -90,10 +90,13 @@ function pickAccs(lifts, p, spec, count, used) {
 
 const estMin = items => 10 + items.reduce((t, it) => t + 1 + it.sets * (it.role === 'main' ? (it.type === 'L' ? 2.5 : 3.5) : 2.5), 0);
 
+// eigene Übungswahl des Nutzers (statt X immer Y), sofern mit den aktuellen Beschwerden erlaubt
+const swapPref = (id, p) => { const t = ((S.prefs || {}).swap || {})[id]; return t && EX[t] && !blocked(EX[t], p.injuries || []) ? t : id; };
+
 function buildSession(p, spec, si, tpl, warn) {
   const mains = tpl.split(' ').map(t => [t[0], t[1]]);
   const items = mains.map(([l, t]) => {
-    const ex = pickMain(l, t, p, spec, warn), pr = prescribe(t, spec.phase, spec.i, spec.len, p.exp, spec.deload), main = !!EX[ex].f;
+    const ex0 = pickMain(l, t, p, spec, warn), ex = ex0 === COMP[l] ? ex0 : swapPref(ex0, p), pr = prescribe(t, spec.phase, spec.i, spec.len, p.exp, spec.deload), main = !!EX[ex].f;
     const it = { ex, lift: l, type: t, role: main ? 'main' : 'acc', ...pr };
     if (!main) { it.rep = [pr.reps, pr.reps + 4]; it.top = false; it.sets = Math.max(2, pr.sets); }
     return it;
@@ -103,7 +106,7 @@ function buildSession(p, spec, si, tpl, warn) {
   let n = spec.phase === 'taper' ? 0 : Math.min(5, Math.floor((p.minutes - estMin(items)) / (1 + accSets * 2.5)));
   if (n < 1 && spec.phase !== 'taper' && p.minutes - estMin(items) >= 6) n = 1;
   const used = new Set(items.map(i => i.ex));
-  pickAccs([...new Set(mains.map(m => m[0]))], p, spec, n, used).forEach(([id, l]) => items.push({ ex: id, lift: l, role: 'acc', type: 'A', sets: accSets, reps: EX[id].rep[0], rep: EX[id].rep, rpe: spec.deload ? 6.5 : 8, top: false }));
+  pickAccs([...new Set(mains.map(m => m[0]))], p, spec, n, used).map(([id0, l]) => { const id = swapPref(id0, p); return [id !== id0 && used.has(id) ? id0 : id, l]; }).forEach(([id, l]) => items.push({ ex: id, lift: l, role: 'acc', type: 'A', sets: accSets, reps: EX[id].rep[0], rep: EX[id].rep, rpe: spec.deload ? 6.5 : 8, top: false }));
   return { name: 'Tag ' + (si + 1), focus: [...new Set(mains.map(m => LIFTS[m[0]]))].join(' · '), items, est: Math.round(estMin(items)), over: estMin(items) > p.minutes + 5 };
 }
 
@@ -169,6 +172,16 @@ function initLog(w, s) {
   }
   return S.logs[w][s];
 }
+// offene Einheiten an geänderte Vorgaben anpassen: erledigte Sätze bleiben, der Rest wird neu geplant
+function replanOpen(fromWeek) {
+  Object.entries(S.logs).forEach(([wn, ss]) => {
+    wn = +wn; if (wn < fromWeek || !S.plan.weeks[wn - 1]) return;
+    Object.entries(ss).forEach(([s, L]) => {
+      if (L.done || L.skipped) return; const ses = S.plan.weeks[wn - 1].sessions[s];
+      L.items.forEach((li, ii) => { const it = ses.items[ii]; if (!it) return; const dn = li.sets.filter(x => x.done); li.ex = it.ex; li.sets = dn.concat(itemSets(it, wn).slice(dn.length).map(x => ({ w: plannedLoad(it, x, wn) || 0, r: x.reps, rpe: x.rpe, done: false }))); });
+    });
+  });
+}
 
 // ---------- Krank / verletzt / Pause: Meldung und Wiedereinstieg ----------
 // [bis … Tage Pause, Stufen je Woche: Lastfaktor, RPE-Deckel, Satz-Anpassung]. Kurze Pausen kosten kaum Kraft;
@@ -203,18 +216,17 @@ function endStatus(opt) {
       while (w < S.plan.weeks.length && monW(w) < cur) { S.plan.weeks[w - 1].sessions.forEach((_, s) => { if (!isDone(w, s)) { initLog(w, s).skipped = true; res.skipped++; } }); w = curWeek(); }
     } else { // sonst den Plan um die verpassten Wochen nach hinten schieben
       const diff = Math.round((new Date(cur + 'T12:00:00') - new Date(monW(w) + 'T12:00:00')) / 6048e5);
-      if (diff > 0) { S.plan.start = addDays(S.plan.start, 7 * diff); res.shifted = diff; }
+      if (diff > 0) {
+        S.plan.start = addDays(S.plan.start, 7 * diff); res.shifted = diff;
+        Object.keys(S.plan.dt || {}).forEach(key => { const [a, b] = key.split('-').map(Number); if (!isDone(a, b)) S.plan.dt[key] = addDays(S.plan.dt[key], 7 * diff); });
+      }
     }
     reentryPlan(days, st.type === 'sick' && st.sev >= 2).forEach(([load, cap, sets], i) => {
       const wn = w + i; if (wn > S.plan.weeks.length) return;
       const m = S.mods[wn] = S.mods[wn] || {}; m.load = load; m.rpeCap = cap; if (sets) m.all = Math.min(m.all || 0, sets); m.reentry = true;
-      // offene Einheiten sofort auf den Wiedereinstieg umstellen: erledigte Sätze bleiben, der Rest wird neu geplant
-      Object.entries(S.logs[wn] || {}).forEach(([s, L]) => {
-        if (L.done || L.skipped) return; const ses = S.plan.weeks[wn - 1].sessions[s];
-        L.items.forEach((li, ii) => { const it = ses.items[ii], dn = li.sets.filter(x => x.done); li.sets = dn.concat(itemSets(it, wn).slice(dn.length).map(x => ({ w: plannedLoad(it, x, wn) || 0, r: x.reps, rpe: x.rpe, done: false }))); });
-      });
       res.steps.push({ wn, load, cap, sets });
     });
+    replanOpen(w); // offene Einheiten sofort auf den Wiedereinstieg umstellen
   }
   (S.statusLog = S.statusLog || []).push({ ...st, until: t, days }); S.status = null; save();
   return res;
@@ -351,7 +363,12 @@ const xpFor = l => 25 * (l - 1) ** 2;
 const rankOf = lvl => RANKS.filter(r => lvl >= r[0]).pop();
 function addXP(n) { const h = S.hero, before = lvlOf(h.xp); h.xp += n; const after = lvlOf(h.xp); if (after > before) { const r0 = rankOf(before)[1], r1_ = rankOf(after)[1]; pushToast(r0 !== r1_ ? `RANG-AUFSTIEG! Du bist jetzt ${r1_}-Rang!` : `LEVEL UP! Level ${after}`); } }
 const toastQ = []; function pushToast(m) { toastQ.push(m); }
-function isRestDay(k) { return !S.profile.days.includes(new Date(k + 'T12:00:00').getDay()); }
+// Ruhetag = an diesem Tag ist keine offene Einheit geplant und keine erledigt (berücksichtigt verschobene Einheiten)
+function isRestDay(k) {
+  if (!S.plan) return !S.profile.days.includes(new Date(k + 'T12:00:00').getDay());
+  if (sessionDoneOn(k)) return false;
+  return !S.plan.weeks.some(wk => wk.sessions.some((_, s) => !isDone(wk.n, s) && sessDate(wk.n, s).k === k));
+}
 function sessionDoneOn(k) { return Object.values(S.logs).some(w => Object.values(w).some(l => l.done && l.date === k)); }
 function questsFor(k) {
   const q = S.hero.quests[k] || {}, t = S.nut ? targets() : null, f = dayTot(k), rest = isRestDay(k);
